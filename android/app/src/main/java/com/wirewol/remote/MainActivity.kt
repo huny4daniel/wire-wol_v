@@ -247,6 +247,7 @@ class MainActivity : AppCompatActivity() {
         powerCheckInFlight = true
         val config = CompanionClient.Config(pairing.host, pairing.port, pairing.token)
         Thread {
+            routeForCompanion(config)
             val result = companionClient.ping(config)
             handler.post {
                 powerCheckInFlight = false
@@ -311,6 +312,16 @@ class MainActivity : AppCompatActivity() {
         statusPowerText.setTextColor(ContextCompat.getColor(this, colorRes))
     }
 
+    // 컴패니언 요청 직전에 경로를 맞춘다 — 터널이 떠 있으면 묶음을 풀어 터널을 타게 하고,
+    // 아니면 PC에 닿는 로컬망에 묶는다(LocalNetworkBinder). 백그라운드 스레드에서 호출할 것.
+    private fun routeForCompanion(config: CompanionClient.Config) {
+        if (wireGuard.isUp()) {
+            LocalNetworkBinder.unbind(this)
+        } else {
+            LocalNetworkBinder.bindIfReachable(this, config.host, config.port.toIntOrNull() ?: 0)
+        }
+    }
+
     private fun hasAnyNetwork(): Boolean {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return false
         val network = cm.activeNetwork ?: return false
@@ -336,8 +347,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Thread {
-            // PC와 같은 대역에서 실제로 PC에 닿으면(집 안) 터널이 필요 없다.
+            // 터널 없이 로컬망(와이파이)으로 실제로 PC에 닿으면(집 안) 터널이 필요 없다 — 닿는
+            // 망에 앱을 묶어 두므로 기본 네트워크가 모바일 데이터여도 이후 요청이 그 망을 탄다.
             val reachable = wireGuard.routesForPairing().isEmpty() ||
+                LocalNetworkBinder.bindIfReachable(this, pairing.host, pairing.port.toIntOrNull() ?: 0) ||
                 NetworkProbe.isReachableDirectly(pairing.host, pairing.port.toIntOrNull() ?: 0)
             handler.post {
                 if (reachable) {
@@ -477,6 +490,7 @@ class MainActivity : AppCompatActivity() {
         val delaySeconds = autoShutdown.delayMinutes * 60
         val config = CompanionClient.Config(pairing.host, pairing.port, pairing.token)
         Thread {
+            routeForCompanion(config)
             val result = companionClient.shutdown(config, delaySeconds)
             handler.post {
                 when (result) {
@@ -595,6 +609,7 @@ class MainActivity : AppCompatActivity() {
     private fun attemptShutdown(pairing: PairingConfig.Info, delaySeconds: Int?, allowWakeRetry: Boolean) {
         val config = CompanionClient.Config(pairing.host, pairing.port, pairing.token)
         Thread {
+            routeForCompanion(config)
             val result = companionClient.shutdown(config, delaySeconds)
             handler.post {
                 when (result) {
@@ -624,6 +639,7 @@ class MainActivity : AppCompatActivity() {
         val runnable = object : Runnable {
             override fun run() {
                 Thread {
+                    routeForCompanion(config)
                     val result = companionClient.ping(config)
                     handler.post {
                         when (result) {
@@ -700,6 +716,7 @@ class MainActivity : AppCompatActivity() {
                 wireGuardOffWatchInFlight = true
                 val config = CompanionClient.Config(pairing.host, pairing.port, pairing.token)
                 Thread {
+                    routeForCompanion(config)
                     val result = companionClient.ping(config)
                     handler.post {
                         wireGuardOffWatchInFlight = false
@@ -775,6 +792,7 @@ class MainActivity : AppCompatActivity() {
         }
         val config = CompanionClient.Config(pairing.host, pairing.port, pairing.token)
         Thread {
+            routeForCompanion(config)
             val result = companionClient.cancelShutdown(config)
             handler.post {
                 when (result) {

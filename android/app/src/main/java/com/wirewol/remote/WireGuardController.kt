@@ -104,6 +104,8 @@ class WireGuardController(context: Context) {
         val routes = routesForPairing()
         if (routes.isEmpty()) return false
         val config = parseConfig(SplitTunnel.apply(raw, routes)) ?: return false
+        // 로컬망에 묶여 있으면 PC 요청이 터널을 우회하므로 먼저 푼다(LocalNetworkBinder).
+        LocalNetworkBinder.unbind(appContext)
         try {
             backend.setState(tunnel, Tunnel.State.UP, config)
             activeRoutes = routes
